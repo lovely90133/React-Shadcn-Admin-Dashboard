@@ -519,8 +519,8 @@ export default function CalendarPage() {
       </div>
 
       {isEventModalOpen && currentEvent && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center bg-black bg-opacity-50">
-          <div className="bg-white shadow-lg rounded-lg p-6 w-96">
+        <div className="fixed right-0 top-0 h-full w-96 bg-white shadow-lg z-20 overflow-y-auto">
+          <div className="p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold">{currentEvent.id ? 'Edit Event' : 'Add Event'}</h3>
               <Button variant="ghost" onClick={() => setIsEventModalOpen(false)}><X /></Button>
