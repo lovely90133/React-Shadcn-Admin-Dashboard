@@ -31,18 +31,19 @@ type Convo = ChatUser['messages'][number]
 
 export default function Chats() {
   const [search, setSearch] = useState('')
-  const [data, _setData] = useState(initialChats)
+  const [data, setData] = useState(initialChats)
   const [selectedUser, setSelectedUser] = useState<ChatUser>(data[0])
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(data[0].draft || '');
   const [mobileSelectedUser, setMobileSelectedUser] = useState<ChatUser | null>(
     null
   )
   const fileInputRef = useRef<HTMLInputElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const emojis = ['👍', '❤️', '😂', '😮', '😢', '😡'];
-  const filteredChatList = initialChats.filter(({ fullName }) =>
+  const filteredChatList = data.filter(({ fullName }) =>
     fullName.toLowerCase().includes(search.trim().toLowerCase())
   )
+  const totalUnreadCount = data.reduce((total, chat) => total + (chat.unreadCount || 0), 0);
   const currentMessage = selectedUser.messages.reduce(
     (acc: Record<string, Convo[]>, obj) => {
       const key = dayjs(obj.timestamp).format('D MMM, YYYY')
@@ -60,12 +61,13 @@ export default function Chats() {
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!message.trim() && !imageInputRef.current?.files?.length && !imageInputRef.current?.files?.length) return;
+    if (!message.trim() && !imageInputRef.current?.files?.length && !fileInputRef.current?.files?.length) return;
 
     const newMessage: Convo = {
       sender: 'You',
       message: message,
       timestamp: dayjs().toISOString(),
+      status: 'sending',
     }
     if (fileInputRef.current?.files?.length) {
       const file = fileInputRef.current.files[0];
@@ -78,13 +80,136 @@ export default function Chats() {
       newMessage.image = URL.createObjectURL(imageInputRef.current.files[0])
     }
 
-    setSelectedUser(prevUser => ({
-      ...prevUser,
-      messages: [newMessage, ...prevUser.messages],
-    }));
+    // 先添加到消息列表，显示发送中状态
+    const updatedUser = {
+      ...selectedUser,
+      messages: [newMessage, ...selectedUser.messages],
+    };
+    
+    setSelectedUser(updatedUser);
+    setData(prevData => prevData.map(chat => 
+      chat.id === selectedUser.id ? updatedUser : chat
+    ));
+    
     setMessage('')
     if (fileInputRef.current) fileInputRef.current.value = ''
     if (imageInputRef.current) imageInputRef.current.value = ''
+    
+    // 模拟发送过程（实际项目中应该是真实的API调用）
+    setTimeout(() => {
+      // 模拟90%成功率，10%失败率用于测试
+      const isSuccess = Math.random() > 0.1;
+      const newStatus: 'sent' | 'failed' = isSuccess ? 'sent' : 'failed';
+      
+      // 使用函数式更新，确保使用最新状态
+      setSelectedUser(prevUser => {
+        const updatedMessages = prevUser.messages.map(msg => {
+          if (msg.timestamp === newMessage.timestamp) {
+            return { ...msg, status: newStatus } as Convo;
+          }
+          return msg;
+        });
+        
+        return {
+          ...prevUser,
+          messages: updatedMessages,
+        };
+      });
+      
+      setData(prevData => prevData.map(chat => {
+        if (chat.id === selectedUser.id) {
+          const updatedMessages = chat.messages.map(msg => {
+            if (msg.timestamp === newMessage.timestamp) {
+              return { ...msg, status: newStatus } as Convo;
+            }
+            return msg;
+          });
+          
+          return {
+            ...chat,
+            messages: updatedMessages,
+          };
+        }
+        return chat;
+      }));
+    }, 1000);
+  }
+  
+  // 重试发送失败的消息
+  const handleRetryMessage = (messageTimestamp: string) => {
+    // 找到失败的消息
+    const failedMessage = selectedUser.messages.find(msg => msg.timestamp === messageTimestamp);
+    if (!failedMessage) return;
+    
+    // 更新状态为发送中
+    setSelectedUser(prevUser => {
+      const updatedMessages = prevUser.messages.map(msg => {
+        if (msg.timestamp === messageTimestamp) {
+          return { ...msg, status: 'sending' } as Convo;
+        }
+        return msg;
+      });
+      
+      return {
+        ...prevUser,
+        messages: updatedMessages,
+      };
+    });
+    
+    setData(prevData => prevData.map(chat => {
+      if (chat.id === selectedUser.id) {
+        const updatedMessages = chat.messages.map(msg => {
+          if (msg.timestamp === messageTimestamp) {
+            return { ...msg, status: 'sending' } as Convo;
+          }
+          return msg;
+        });
+        
+        return {
+          ...chat,
+          messages: updatedMessages,
+        };
+      }
+      return chat;
+    }));
+    
+    // 模拟重试发送
+    setTimeout(() => {
+      // 模拟90%成功率
+      const isSuccess = Math.random() > 0.1;
+      const newStatus: 'sent' | 'failed' = isSuccess ? 'sent' : 'failed';
+      
+      setSelectedUser(prevUser => {
+        const finalMessages = prevUser.messages.map(msg => {
+          if (msg.timestamp === messageTimestamp) {
+            return { ...msg, status: newStatus } as Convo;
+          }
+          return msg;
+        });
+        
+        return {
+          ...prevUser,
+          messages: finalMessages,
+        };
+      });
+      
+      setData(prevData => prevData.map(chat => {
+        if (chat.id === selectedUser.id) {
+          const finalMessages = chat.messages.map(msg => {
+            if (msg.timestamp === messageTimestamp) {
+              return { ...msg, status: newStatus } as Convo;
+            }
+            return msg;
+          });
+          
+          return {
+            ...chat,
+            messages: finalMessages,
+          };
+        }
+        return chat;
+      }));
+    }, 1000);
   }
   const handleReaction = (messageTimestamp: string, emoji: any) => {
     const updatedMessages = selectedUser.messages.map((msg) => {
@@ -134,8 +259,13 @@ export default function Chats() {
           <div className='flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80'>
             <div className='sticky top-0 z-10 -mx-4 bg-background px-4 pb-3 shadow-md sm:static sm:z-auto sm:mx-0 sm:p-0 sm:shadow-none'>
               <div className='flex items-center justify-between py-2'>
-                <div className='flex gap-2'>
+                <div className='flex gap-2 items-center'>
                   <h1 className='text-2xl font-bold'>Inbox</h1>
+                  {totalUnreadCount > 0 && (
+                    <span className='bg-primary text-primary-foreground text-xs rounded-full px-2 py-0.5'>
+                      {totalUnreadCount}
+                    </span>
+                  )}
                   <IconMessages size={20} />
                 </div>
 
@@ -174,19 +304,47 @@ export default function Chats() {
                         selectedUser.id === id && 'sm:bg-muted'
                       )}
                       onClick={() => {
-                        setSelectedUser(chatUsr)
-                        setMobileSelectedUser(chatUsr)
+                        // 保存当前会话的草稿
+                        setData(prevData => prevData.map(chat => 
+                          chat.id === selectedUser.id 
+                            ? { ...chat, draft: message }
+                            : chat
+                        ));
+                        
+                        // 更新选中的用户
+                        const newSelectedUser = data.find(chat => chat.id === chatUsr.id) || chatUsr;
+                        
+                        // 加载新会话的草稿
+                        setMessage(newSelectedUser.draft || '');
+                        
+                        // 清零新会话的未读数
+                        setData(prevData => prevData.map(chat => 
+                          chat.id === chatUsr.id 
+                            ? { ...chat, unreadCount: 0 }
+                            : chat
+                        ));
+                        
+                        // 更新选中的用户状态
+                        setSelectedUser({ ...newSelectedUser, unreadCount: 0 });
+                        setMobileSelectedUser({ ...newSelectedUser, unreadCount: 0 });
                       }}
                     >
-                      <div className='flex gap-2'>
+                      <div className='flex gap-2 w-full'>
                         <Avatar>
                           <AvatarImage src={profile} alt={username} />
                           <AvatarFallback>{username}</AvatarFallback>
                         </Avatar>
-                        <div>
-                          <span className='col-start-2 row-span-2 font-medium'>
-                            {fullName}
-                          </span>
+                        <div className='flex-1'>
+                          <div className='flex justify-between items-center'>
+                            <span className='col-start-2 row-span-2 font-medium'>
+                              {fullName}
+                            </span>
+                            {(chatUsr.unreadCount || 0) > 0 && (
+                              <span className='bg-primary text-primary-foreground text-xs rounded-full px-2 py-0.5'>
+                                {chatUsr.unreadCount}
+                              </span>
+                            )}
+                          </div>
                           <span className='col-start-2 row-span-2 row-start-2 line-clamp-2 text-ellipsis text-muted-foreground'>
                             {lastMsg}
                           </span>
@@ -279,7 +437,8 @@ export default function Chats() {
                                 'chat-box max-w-72 break-words px-3 py-2 shadow-lg',
                                 msg.sender === 'You'
                                   ? 'self-end rounded-[16px_16px_0_16px] bg-primary/85 text-primary-foreground/75'
-                                  : 'self-start rounded-[16px_16px_16px_0] bg-secondary'
+                                  : 'self-start rounded-[16px_16px_16px_0] bg-secondary',
+                                msg.status === 'failed' && 'border-2 border-red-500'
                               )}
                             >
                               {msg.recalled ? (
@@ -308,6 +467,12 @@ export default function Chats() {
                                     )}
                                   >
                                     {dayjs(msg.timestamp).format('h:mm a')}
+                                    {msg.status === 'sending' && (
+                                      <span className="ml-2">(发送中...)</span>
+                                    )}
+                                    {msg.status === 'failed' && (
+                                      <span className="ml-2 text-red-500">(发送失败)</span>
+                                    )}
                                   </span>
                                 </>
                               )}
@@ -318,30 +483,44 @@ export default function Chats() {
                                       {emoji}
                                     </span>
                                   ))}
-                                <Popover>
-                                  <PopoverTrigger asChild>
-                                    <Button variant="ghost" size="sm">
-                                      <IconMoodSmile size={16} />
-                                    </Button>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-auto p-1">
-                                    <div className="flex gap-1">
-                                      {emojis.map((emoji) => (
-                                        <Button
-                                          key={emoji}
-                                          variant="ghost"
-                                          size="sm"
-                                          onClick={() => handleReaction(msg.timestamp, emoji)}
-                                        >
-                                          {emoji} {msg.reactions?.[emoji] || 0}
-                                        </Button>
-                                      ))}
-                                    </div>
-                                  </PopoverContent>
-                                </Popover>
-                                <Button variant="ghost" size="icon" onClick={() => handleRecall(msg.timestamp)}>
-                                  <IconTrash size={16} />
-                                </Button>
+                                {msg.status === 'failed' && (
+                                  <Button 
+                                    variant="ghost" 
+                                    size="sm" 
+                                    className="text-red-500"
+                                    onClick={() => handleRetryMessage(msg.timestamp)}
+                                  >
+                                    重试
+                                  </Button>
+                                )}
+                                {msg.status !== 'failed' && msg.status !== 'sending' && (
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button variant="ghost" size="sm">
+                                        <IconMoodSmile size={16} />
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-auto p-1">
+                                      <div className="flex gap-1">
+                                        {emojis.map((emoji) => (
+                                          <Button
+                                            key={emoji}
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => handleReaction(msg.timestamp, emoji)}
+                                          >
+                                            {emoji} {msg.reactions?.[emoji] || 0}
+                                          </Button>
+                                        ))}
+                                      </div>
+                                    </PopoverContent>
+                                  </Popover>
+                                )}
+                                {msg.status !== 'failed' && msg.status !== 'sending' && (
+                                  <Button variant="ghost" size="icon" onClick={() => handleRecall(msg.timestamp)}>
+                                    <IconTrash size={16} />
+                                  </Button>
+                                )}
                               </div>
                             </div>
                           ))}

@@ -6,6 +6,8 @@ export const initialChats: Chats[] = [
     "username": "alex_dev",
     "fullName": "Alex John",
     "title": "Senior Backend Dev",
+    "draft": "",
+    "unreadCount": 0,
     "messages": [
       {
         "sender": "You",
@@ -85,6 +87,8 @@ export const initialChats: Chats[] = [
     "username": "taylor.codes",
     "fullName": "Taylor Grande",
     "title": "Tech Lead",
+    "draft": "",
+    "unreadCount": 2,
     "messages": [
       {
         "sender": "Taylor",
@@ -109,6 +113,8 @@ export const initialChats: Chats[] = [
     "username": "john_stack",
     "fullName": "John Doe",
     "title": "QA",
+    "draft": "",
+    "unreadCount": 1,
     "messages": [
       {
         "sender": "You",
@@ -138,6 +144,8 @@ export const initialChats: Chats[] = [
     "username": "megan_frontend",
     "fullName": "Megan Flux",
     "title": "Jr Developer",
+    "draft": "",
+    "unreadCount": 0,
     "messages": [
       {
         "sender": "You",
@@ -167,6 +175,8 @@ export const initialChats: Chats[] = [
     "username": "dev_david",
     "fullName": "David Brown",
     "title": "Senior UI/UX Designer",
+    "draft": "",
+    "unreadCount": 3,
     "messages": [
       {
         "sender": "You",
@@ -191,6 +201,8 @@ export const initialChats: Chats[] = [
     "username": "julia.design",
     "fullName": "Julia Carter",
     "title": "Product Designer",
+    "draft": "",
+    "unreadCount": 0,
     "messages": [
       {
         "sender": "Julia",
@@ -215,6 +227,8 @@ export const initialChats: Chats[] = [
     "username": "brad_dev",
     "fullName": "Brad Wilson",
     "title": "CEO",
+    "draft": "",
+    "unreadCount": 1,
     "messages": [
       {
         "sender": "Brad",
@@ -239,6 +253,8 @@ export const initialChats: Chats[] = [
     "username": "katie_ui",
     "fullName": "Katie Lee",
     "title": "QA",
+    "draft": "",
+    "unreadCount": 0,
     "messages": [
       {
         "sender": "Katie",
@@ -263,6 +279,8 @@ export const initialChats: Chats[] = [
     "username": "matt_fullstack",
     "fullName": "Matt Green",
     "title": "Full-stack Dev",
+    "draft": "",
+    "unreadCount": 2,
     "messages": [
       {
         "sender": "Matt",
@@ -287,6 +305,8 @@ export const initialChats: Chats[] = [
     "username": "sophie_dev",
     "fullName": "Sophie Alex",
     "title": "Jr. Frontend Dev",
+    "draft": "",
+    "unreadCount": 0,
     "messages": [
       {
         "sender": "You",

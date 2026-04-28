@@ -7,6 +7,7 @@ export interface Message {
     fileType?: string;
     image?: string;
     recalled?: boolean;
+    status?: 'sending' | 'sent' | 'failed';
   }
   
   export interface Chats {
@@ -16,4 +17,6 @@ export interface Message {
     fullName: string;
     title?: string;
     messages: Message[];
+    draft?: string;
+    unreadCount?: number;
   }
