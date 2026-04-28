@@ -5,7 +5,7 @@ import timeGridPlugin from '@fullcalendar/timegrid'
 import listPlugin from '@fullcalendar/list'
 import interactionPlugin from '@fullcalendar/interaction'
 import rrulePlugin from '@fullcalendar/rrule'
-import { EventClickArg } from '@fullcalendar/core'
+import { EventClickArg, EventDropArg } from '@fullcalendar/core'
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { CalendarIcon, CircleCheckBig, Clipboard, Trash2, X, Download, Upload } from 'lucide-react'
@@ -30,10 +30,19 @@ import { CalendarEvent } from '../data/schema'
 import { eventTypes, initialEvents, participants } from '../data/calendar'
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+const CALENDAR_VIEW_KEY = 'calendar_view'
+const CALENDAR_DATE_KEY = 'calendar_date'
+
 export default function CalendarPage() {
   const calendarRef = useRef<FullCalendar>(null)
   const [filterBy, setFilterBy] = useState<string>('all')
-  const [calendarView, setCalendarView] = useState<string>("dayGridMonth")
+  const [calendarView, setCalendarView] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem(CALENDAR_VIEW_KEY) || "dayGridMonth"
+    }
+    return "dayGridMonth"
+  })
   const [isEventModalOpen, setIsEventModalOpen] = useState<boolean>(false)
   const [events, setEvents] = useState<CalendarEvent[]>(initialEvents);
   const [currentEvent, setCurrentEvent] = useState<CalendarEvent | null>(null)
@@ -44,6 +53,7 @@ export default function CalendarPage() {
   const [importData, setImportData] = useState<string>('')
   const [isReminderDialogOpen, setIsReminderDialogOpen] = useState<boolean>(false)
   const [upcomingEvents, setUpcomingEvents] = useState<CalendarEvent[]>([])
+  const [pendingEventChanges, setPendingEventChanges] = useState<Map<string, CalendarEvent>>(new Map())
 
   const handleEventClick = (clickInfo: EventClickArg) => {
     const event = clickInfo.event
@@ -79,6 +89,144 @@ export default function CalendarPage() {
     setIsEventModalOpen(true)
   }
 
+  const saveEventToServer = async (_event: CalendarEvent): Promise<boolean> => {
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        const shouldFail = Math.random() < 0.1
+        resolve(!shouldFail)
+      }, 500)
+    })
+  }
+
+  const rollbackEventChange = (eventId: string) => {
+    const originalEvent = pendingEventChanges.get(eventId)
+    if (originalEvent) {
+      setEvents(prevEvents => {
+        const updatedEvents = prevEvents.map(e => 
+          e.id === eventId ? originalEvent : e
+        )
+        return filterAndSearchEvents(updatedEvents)
+      })
+
+      if (currentEvent && currentEvent.id === eventId) {
+        setCurrentEvent(originalEvent)
+      }
+
+      setPendingEventChanges(prev => {
+        const newMap = new Map(prev)
+        newMap.delete(eventId)
+        return newMap
+      })
+
+      toast({
+        title: "保存失败，已恢复原时间",
+        description: "事件时间已回滚到拖动前的状态",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const handleEventDrop = async (dropInfo: EventDropArg) => {
+    const event = dropInfo.event
+    const eventId = event.id
+    const originalEvent = events.find(e => e.id === eventId)
+
+    if (!originalEvent) return
+
+    const updatedEvent: CalendarEvent = {
+      ...originalEvent,
+      start: event.start || new Date(),
+      end: event.end || new Date(),
+    }
+
+    setPendingEventChanges(prev => {
+      const newMap = new Map(prev)
+      if (!newMap.has(eventId)) {
+        newMap.set(eventId, originalEvent)
+      }
+      return newMap
+    })
+
+    setEvents(prevEvents => {
+      const updatedEvents = prevEvents.map(e => 
+        e.id === eventId ? updatedEvent : e
+      )
+      return filterAndSearchEvents(updatedEvents)
+    })
+
+    if (currentEvent && currentEvent.id === eventId) {
+      setCurrentEvent(updatedEvent)
+    }
+
+    const success = await saveEventToServer(updatedEvent)
+
+    if (success) {
+      setPendingEventChanges(prev => {
+        const newMap = new Map(prev)
+        newMap.delete(eventId)
+        return newMap
+      })
+
+      toast({
+        title: "事件时间已更新",
+        description: `${updatedEvent.title} 已移动到新时间`,
+      })
+    } else {
+      rollbackEventChange(eventId)
+    }
+  }
+
+  const handleEventResize = async (resizeInfo: any) => {
+    const event = resizeInfo.event
+    const eventId = event.id
+    const originalEvent = events.find(e => e.id === eventId)
+
+    if (!originalEvent) return
+
+    const updatedEvent: CalendarEvent = {
+      ...originalEvent,
+      start: event.start || new Date(),
+      end: event.end || new Date(),
+    }
+
+    setPendingEventChanges(prev => {
+      const newMap = new Map(prev)
+      if (!newMap.has(eventId)) {
+        newMap.set(eventId, originalEvent)
+      }
+      return newMap
+    })
+
+    setEvents(prevEvents => {
+      const updatedEvents = prevEvents.map(e => 
+        e.id === eventId ? updatedEvent : e
+      )
+      return filterAndSearchEvents(updatedEvents)
+    })
+
+    if (currentEvent && currentEvent.id === eventId) {
+      setCurrentEvent(updatedEvent)
+    }
+
+    const success = await saveEventToServer(updatedEvent)
+
+    if (success) {
+      setPendingEventChanges(prev => {
+        const newMap = new Map(prev)
+        newMap.delete(eventId)
+        return newMap
+      })
+
+      const duration = (new Date(updatedEvent.end).getTime() - new Date(updatedEvent.start).getTime()) / (1000 * 60)
+      toast({
+        title: "事件时长已更新",
+        description: `${updatedEvent.title} 时长已调整为 ${duration} 分钟`,
+      })
+    } else {
+      rollbackEventChange(eventId)
+    }
+  }
+
   const handleSaveEvent = () => {
     if (!currentEvent) return
 
@@ -112,9 +260,18 @@ export default function CalendarPage() {
 
   const handleViewChange = (view: string) => {
     setCalendarView(view)
+    localStorage.setItem(CALENDAR_VIEW_KEY, view)
     const calendarApi = calendarRef.current?.getApi()
     calendarApi?.changeView(view)
   }
+
+  const saveCurrentDateToStorage = useCallback(() => {
+    const calendarApi = calendarRef.current?.getApi()
+    if (calendarApi) {
+      const currentDate = calendarApi.getDate()
+      localStorage.setItem(CALENDAR_DATE_KEY, currentDate.toISOString())
+    }
+  }, [])
 
   const handleCopyGoogleMeetLink = () => {
     if (currentEvent?.googleMeetLink) {
@@ -146,8 +303,9 @@ export default function CalendarPage() {
     const calendarApi = calendarRef.current?.getApi();
     if (calendarApi) {
       setCalendarTitle(calendarApi.view.title);
+      saveCurrentDateToStorage();
     }
-  }, []);
+  }, [saveCurrentDateToStorage]);
 
   const changeCalendarView = useCallback((direction: 'prev' | 'next') => {
     const calendarApi = calendarRef.current?.getApi();
@@ -226,7 +384,22 @@ export default function CalendarPage() {
   }, [events])
 
   useEffect(() => {
-    updateCalendarTitle();
+    const calendarApi = calendarRef.current?.getApi();
+    if (calendarApi) {
+      const savedDate = localStorage.getItem(CALENDAR_DATE_KEY);
+      if (savedDate) {
+        try {
+          const date = new Date(savedDate);
+          if (!isNaN(date.getTime())) {
+            calendarApi.gotoDate(date);
+          }
+        } catch (e) {
+          console.error('Failed to parse saved date:', e);
+        }
+      }
+      updateCalendarTitle();
+    }
+
     const intervalId = setInterval(checkUpcomingEvents, 60000)
     return () => clearInterval(intervalId)
   }, [updateCalendarTitle, checkUpcomingEvents]);
@@ -338,6 +511,9 @@ export default function CalendarPage() {
             eventClick={handleEventClick}
             dateClick={handleDateClick}
             eventContent={renderEventContent}
+            editable={true}
+            eventDrop={handleEventDrop}
+            eventResize={handleEventResize}
           />
         </div>
       </div>
